@@ -1,7 +1,6 @@
 package com.nadinee.santaforgothistransponder.presentation.cockpit
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,28 +30,27 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.nadinee.santaforgothistransponder.R
-import com.nadinee.santaforgothistransponder.animation.SantaSleighLayer
 import com.nadinee.santaforgothistransponder.animation.rememberAircraftBobOffset
-import com.nadinee.santaforgothistransponder.animation.rememberCloudDriftOffset
 import com.nadinee.santaforgothistransponder.animation.rememberRadarSweepAngle
 import com.nadinee.santaforgothistransponder.animation.rememberTargetBlinkAlpha
 import com.nadinee.santaforgothistransponder.data.FlightEventProvider
-import com.nadinee.santaforgothistransponder.domain.CameraMode
+import com.nadinee.santaforgothistransponder.domain.CinematicShot
 import com.nadinee.santaforgothistransponder.domain.FlightEvent
 import com.nadinee.santaforgothistransponder.domain.FlightScreen
+import com.nadinee.santaforgothistransponder.domain.FlightStage
 import com.nadinee.santaforgothistransponder.domain.FlightState
+import com.nadinee.santaforgothistransponder.domain.REELS_BEATS
+import com.nadinee.santaforgothistransponder.domain.REELS_DURATION_SEC
 import com.nadinee.santaforgothistransponder.presentation.components.AttitudeIndicatorCanvas
 import com.nadinee.santaforgothistransponder.presentation.components.AvionicsStatusBar
 import com.nadinee.santaforgothistransponder.presentation.components.AvionicsSwitchButton
+import com.nadinee.santaforgothistransponder.presentation.components.CinematicViewport
 import com.nadinee.santaforgothistransponder.presentation.components.StatusBadge
 import com.nadinee.santaforgothistransponder.ui.theme.AvionicsColors
 
@@ -62,15 +60,9 @@ fun FlightCockpitScreen(
     onEvent: (FlightEvent) -> Unit
 ) {
     val sweepAngle by rememberRadarSweepAngle(state.isPaused)
-    val cloudOffset by rememberCloudDriftOffset(state.isPaused)
     val bobOffset by rememberAircraftBobOffset(state.isPaused)
     val blinkAlpha by rememberTargetBlinkAlpha(state.isPaused)
-
-    val cameraScale = when (state.cameraMode) {
-        CameraMode.COCKPIT -> 1f
-        CameraMode.WINGTIP -> 1.08f
-        CameraMode.CLOSE_ENCOUNTER -> 1.24f
-    }
+    val showRadarBlip = state.stage != FlightStage.TAKEOFF
 
     Column(
         modifier = Modifier
@@ -79,15 +71,27 @@ fun FlightCockpitScreen(
     ) {
         AvionicsStatusBar(
             title = "DAY 26 · SANTA FLIGHT",
-            dotColor = if (state.isPaused) AvionicsColors.Secondary else AvionicsColors.Primary
+            dotColor = when {
+                state.isPaused -> AvionicsColors.Secondary
+                state.shot == CinematicShot.CLOSE_PASS || state.stage == FlightStage.UNKNOWN_DETECTED ->
+                    AvionicsColors.ChristmasRed
+                else -> AvionicsColors.Primary
+            }
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                AvionicsSwitchButton(
+                    label = if (state.reelsActive) "STOP ${state.reelsSecond}s" else "REELS",
+                    onClick = { onEvent(FlightEvent.ToggleReelsDemo) },
+                    containerColor = if (state.reelsActive) AvionicsColors.ErrorContainer else AvionicsColors.SurfaceHigh,
+                    contentColor = if (state.reelsActive) AvionicsColors.OnErrorContainer else AvionicsColors.ChristmasGold,
+                    borderColor = if (state.reelsActive) AvionicsColors.ChristmasRed else AvionicsColors.OutlineVariant
+                )
                 AvionicsSwitchButton(
                     label = if (state.isNightMode) "DAY" else "NIGHT",
                     onClick = { onEvent(FlightEvent.ToggleLights) }
                 )
                 AvionicsSwitchButton(
-                    label = if (state.isSoundEnabled) "SND ON" else "MUTE",
+                    label = if (state.isSoundEnabled) "SND" else "MUTE",
                     onClick = { onEvent(FlightEvent.ToggleSound) },
                     contentColor = if (state.isSoundEnabled) AvionicsColors.Primary else AvionicsColors.OnSurfaceVariant
                 )
@@ -99,76 +103,16 @@ fun FlightCockpitScreen(
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
         ) {
-            // Panoramic Windshield Viewport
-            Box(
+            // Photorealistic Choreographed Windshield Viewport
+            CinematicViewport(
+                shot = state.shot,
+                isNightMode = state.isNightMode,
+                isPaused = state.isPaused,
+                onTapSanta = { onEvent(FlightEvent.TapSanta) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(260.dp)
-                    .background(AvionicsColors.SkyTop)
+                    .height(276.dp)
             ) {
-                val skyRes = if (state.isNightMode) {
-                    R.drawable.santa_cockpit_night
-                } else {
-                    R.drawable.santa_cockpit_day
-                }
-                Image(
-                    painter = painterResource(id = skyRes),
-                    contentDescription = "Santa Claus flying outside the cockpit windshield",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            scaleX = cameraScale
-                            scaleY = cameraScale
-                        }
-                )
-
-                // Drifting cloud wisps layer
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp)
-                        .align(Alignment.BottomCenter)
-                ) {
-                    val shift = cloudOffset
-                    drawOval(
-                        color = Color.White.copy(alpha = 0.28f),
-                        topLeft = Offset(30f + shift, 18f),
-                        size = Size(180f, 54f)
-                    )
-                    drawOval(
-                        color = Color.White.copy(alpha = 0.22f),
-                        topLeft = Offset(260f + shift, 24f),
-                        size = Size(220f, 56f)
-                    )
-                    drawOval(
-                        color = Color.White.copy(alpha = 0.26f),
-                        topLeft = Offset(490f + shift, 16f),
-                        size = Size(190f, 52f)
-                    )
-                }
-
-                // Independent articulated Santa + sleigh + reindeer layer
-                SantaSleighLayer(
-                    stage = state.stage,
-                    isNightMode = state.isNightMode,
-                    isPaused = state.isPaused,
-                    reaction = state.activeReaction,
-                    reindeerBoost = state.reindeerBoostActive,
-                    onTapSanta = { onEvent(FlightEvent.TapSanta) },
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(top = 12.dp)
-                )
-
-                // Windshield center post
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(width = 5.dp, height = 260.dp)
-                        .background(AvionicsColors.InstrumentBezel.copy(alpha = 0.8f))
-                )
-
                 // Top HUD banner
                 Row(
                     modifier = Modifier
@@ -176,38 +120,128 @@ fun FlightCockpitScreen(
                         .padding(10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
+                    val isAlert = state.shot == CinematicShot.CLOSE_PASS || state.stage == FlightStage.UNKNOWN_DETECTED
                     HudPill(
                         text = state.hudPhase,
-                        borderColor = AvionicsColors.Primary,
-                        textColor = AvionicsColors.Primary
+                        borderColor = if (isAlert) AvionicsColors.ChristmasRed else AvionicsColors.Primary,
+                        textColor = if (isAlert) AvionicsColors.Tertiary else AvionicsColors.Primary
                     )
                     HudPill(
-                        text = state.cameraMode.label,
+                        text = state.shot.label,
                         borderColor = AvionicsColors.OutlineVariant,
                         textColor = AvionicsColors.OnSurface
                     )
                 }
 
-                // Interactive bottom controls over windshield
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.BottomCenter)
-                        .padding(10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    HudPill(
-                        text = "${state.activeReaction.quote} · ${state.activeReaction.badge}",
-                        borderColor = AvionicsColors.ChristmasGold,
-                        textColor = AvionicsColors.ChristmasGold,
-                        onClick = { onEvent(FlightEvent.TapSanta) }
-                    )
-                    HudPill(
-                        text = "CLOSE-UP",
-                        borderColor = AvionicsColors.OutlineVariant,
-                        textColor = AvionicsColors.OnSurface,
-                        onClick = { onEvent(FlightEvent.Navigate(FlightScreen.ENCOUNTER)) }
-                    )
+                // Final Completed Overlay (38–52s finale)
+                if (state.stage == FlightStage.COMPLETED) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.58f))
+                            .padding(16.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(AvionicsColors.SurfaceLowest.copy(alpha = 0.96f))
+                                .border(1.dp, AvionicsColors.Primary, RoundedCornerShape(12.dp))
+                                .padding(14.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "FLIGHT COMPLETED · LAPLAND ROUTE",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.sp,
+                                color = AvionicsColors.ChristmasGold
+                            )
+                            Text(
+                                text = "IDENTIFICATION: SANTA CLAUS",
+                                fontFamily = FontFamily.SansSerif,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 18.sp,
+                                color = AvionicsColors.Primary,
+                                textAlign = TextAlign.Center
+                            )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(AvionicsColors.SurfaceContainer)
+                                    .border(1.dp, AvionicsColors.OutlineVariant, RoundedCornerShape(4.dp))
+                                    .padding(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text("ATC: Identify yourself.", fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = AvionicsColors.OnSurfaceVariant)
+                                Text("PILOT: I think it's Santa.", fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = AvionicsColors.Secondary)
+                                Text("ATC: ...Merry Christmas, then.", fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = AvionicsColors.Primary)
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                AvionicsSwitchButton(
+                                    label = "FLY AGAIN",
+                                    onClick = { onEvent(FlightEvent.RestartFlight) },
+                                    containerColor = AvionicsColors.Primary,
+                                    contentColor = AvionicsColors.OnPrimary,
+                                    borderColor = AvionicsColors.Primary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                AvionicsSwitchButton(
+                                    label = "FLIGHT LOG",
+                                    onClick = { onEvent(FlightEvent.Navigate(FlightScreen.FLIGHT_LOG)) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    // Bottom Interactive Overlay Controls
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.BottomCenter)
+                            .padding(10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            HudPill(
+                                text = when (state.shot) {
+                                    CinematicShot.CALM -> "CLEAR SKY"
+                                    CinematicShot.DISTANT -> "TGT %.1f NM".format(state.targetDistanceNm)
+                                    else -> state.activeReaction.quote
+                                },
+                                borderColor = AvionicsColors.ChristmasGold,
+                                textColor = AvionicsColors.ChristmasGold,
+                                onClick = { onEvent(FlightEvent.TapSanta) }
+                            )
+                            HudPill(
+                                text = "PIROUETTE",
+                                borderColor = AvionicsColors.SkyHorizon,
+                                textColor = AvionicsColors.SkyHorizon,
+                                onClick = { onEvent(FlightEvent.TriggerPirouette) }
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            HudPill(
+                                text = "CLIMB",
+                                borderColor = AvionicsColors.OutlineVariant,
+                                textColor = AvionicsColors.OnSurface,
+                                onClick = { onEvent(FlightEvent.TapReindeer) }
+                            )
+                            HudPill(
+                                text = "FINISH",
+                                borderColor = AvionicsColors.Primary,
+                                textColor = AvionicsColors.Primary,
+                                onClick = { onEvent(FlightEvent.CompleteFlight) }
+                            )
+                        }
+                    }
                 }
             }
 
@@ -228,6 +262,61 @@ fun FlightCockpitScreen(
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                // Reels 52s Storyboard Selector Bar
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "REELS STORYBOARD",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp,
+                            color = AvionicsColors.OnSurfaceVariant
+                        )
+                        Text(
+                            text = "%02d / %ds".format(state.reelsSecond, REELS_DURATION_SEC),
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp,
+                            color = AvionicsColors.OnSurfaceVariant
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        REELS_BEATS.forEach { beat ->
+                            val active = (state.reelsSecond >= beat.startSec && state.reelsSecond < beat.endSec) ||
+                                    (beat.endSec == REELS_DURATION_SEC && state.reelsSecond == REELS_DURATION_SEC)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(
+                                        if (active) AvionicsColors.Primary.copy(alpha = 0.16f)
+                                        else AvionicsColors.SurfaceLowest
+                                    )
+                                    .border(
+                                        1.dp,
+                                        if (active) AvionicsColors.Primary else AvionicsColors.OutlineVariant,
+                                        RoundedCornerShape(4.dp)
+                                    )
+                                    .clickable { onEvent(FlightEvent.SeekReels(beat.startSec)) }
+                                    .padding(vertical = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = beat.label,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 10.sp,
+                                    color = if (active) AvionicsColors.Primary else AvionicsColors.OnSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // Primary Flight Instruments (4-up)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -347,14 +436,21 @@ fun FlightCockpitScreen(
                             }
                             drawPath(own, AvionicsColors.Primary)
 
-                            drawCircle(
-                                color = AvionicsColors.Secondary.copy(alpha = blinkAlpha),
-                                radius = 4.5f,
-                                center = Offset(size.width * 0.71f, size.height * 0.27f)
-                            )
+                            if (showRadarBlip) {
+                                val blipColor = when {
+                                    state.isSantaIdentified -> AvionicsColors.Primary
+                                    state.shot == CinematicShot.CLOSE_PASS -> AvionicsColors.ChristmasRed
+                                    else -> AvionicsColors.Secondary
+                                }
+                                drawCircle(
+                                    color = blipColor.copy(alpha = blinkAlpha),
+                                    radius = 4.5f,
+                                    center = Offset(size.width * 0.71f, size.height * 0.27f)
+                                )
+                            }
                         }
                         Text(
-                            text = "TGT: %.1f NM".format(state.targetDistanceNm),
+                            text = if (showRadarBlip) "TGT: %.1f NM".format(state.targetDistanceNm) else "CLEAR",
                             fontFamily = FontFamily.Monospace,
                             fontSize = 11.sp,
                             color = AvionicsColors.Secondary
@@ -478,7 +574,7 @@ private fun HudPill(
         .background(AvionicsColors.SurfaceLowest.copy(alpha = 0.88f))
         .border(1.dp, borderColor, RoundedCornerShape(4.dp))
         .let { if (onClick != null) it.clickable(onClick = onClick) else it }
-        .padding(horizontal = 8.dp, vertical = 5.dp)
+        .padding(horizontal = 7.dp, vertical = 4.dp)
 
     Box(modifier = mod) {
         Text(

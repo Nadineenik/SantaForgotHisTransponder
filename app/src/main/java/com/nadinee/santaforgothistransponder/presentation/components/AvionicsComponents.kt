@@ -50,7 +50,7 @@ fun AvionicsStatusBar(
             .fillMaxWidth()
             .background(AvionicsColors.SurfaceLowest)
             .border(width = 1.dp, color = AvionicsColors.OutlineVariant)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {

@@ -1,5 +1,7 @@
 package com.nadinee.santaforgothistransponder.domain
 
+const val REELS_DURATION_SEC = 52
+
 enum class FlightScreen {
     COCKPIT,
     RADAR,
@@ -15,6 +17,32 @@ enum class FlightStage {
     SANTA_INTERACTION,
     COMPLETED
 }
+
+enum class CinematicShot(val label: String) {
+    CALM("CAM: FRONT CRUISE"),
+    DISTANT("CAM: HORIZON ZOOM"),
+    PARALLEL("CAM: PORT FORMATION"),
+    PIROUETTE("CAM: BANKED TURN"),
+    CLOSE_PASS("CAM: WINGTIP PASS"),
+    THUMBS_UP("CAM: CLOSE-UP"),
+    CLIMB_AWAY("CAM: HIGH CLIMB"),
+    FINALE("CAM: LAPLAND ROUTE")
+}
+
+data class ReelsBeat(
+    val id: String,
+    val label: String,
+    val startSec: Int,
+    val endSec: Int
+)
+
+val REELS_BEATS: List<ReelsBeat> = listOf(
+    ReelsBeat("calm", "0–5s", 0, 5),
+    ReelsBeat("radar", "5–12s", 5, 12),
+    ReelsBeat("visual", "12–22s", 12, 22),
+    ReelsBeat("close", "22–38s", 22, 38),
+    ReelsBeat("finish", "38–52s", 38, 52)
+)
 
 enum class CameraMode(val label: String) {
     COCKPIT("CAM: COCKPIT"),
@@ -45,10 +73,13 @@ data class Aircraft(
 
 sealed interface FlightEvent {
     data object StartFlight : FlightEvent
+    data object ToggleReelsDemo : FlightEvent
+    data class SeekReels(val second: Int) : FlightEvent
     data object TogglePause : FlightEvent
     data object ToggleLights : FlightEvent
     data object ToggleSound : FlightEvent
     data object CycleCamera : FlightEvent
+    data object TriggerPirouette : FlightEvent
     data object TrackTarget : FlightEvent
     data object IdentifyTarget : FlightEvent
     data object ConfirmSanta : FlightEvent
@@ -66,6 +97,9 @@ sealed interface FlightEvent {
 data class FlightState(
     val currentScreen: FlightScreen = FlightScreen.COCKPIT,
     val stage: FlightStage = FlightStage.VISUAL_CONTACT,
+    val shot: CinematicShot = CinematicShot.PARALLEL,
+    val reelsActive: Boolean = false,
+    val reelsSecond: Int = 0,
     val hudPhase: String = "VISUAL CONTACT ESTABLISHED",
     val atcMessage: String = "POSSIBLE MATCH: SANTA CLAUS",
     val xpdrStatus: String = "NO SIGNAL",
